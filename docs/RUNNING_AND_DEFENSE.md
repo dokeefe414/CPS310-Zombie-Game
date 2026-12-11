@@ -51,7 +51,7 @@ The current GUI entry point initializes:
 
 | UI element | Meaning |
 | --- | --- |
-| Cyan shapes | Unarmed humans |
+| Cyan shapes | Civilians (unarmed humans) |
 | Yellow shapes | Armed humans |
 | Red shapes | Zombies |
 | Human and zombie graph lines | Observed population history |
