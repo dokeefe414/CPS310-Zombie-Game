@@ -55,6 +55,52 @@ class ForecastTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             SlidingWindowAdaptiveKalman().update(float("nan"))
 
+    def test_configurable_horizons_do_not_change_filter_state(self):
+        model = SlidingWindowAdaptiveKalman(window=20, capacity=1000)
+        for value in range(200, 260):
+            model.update(value)
+        state_before = model.state.copy()
+        covariance_before = model.covariance.copy()
+        for horizon in (1, 10, 25, 50, 200):
+            forecast = model.predict(horizon)
+            self.assertEqual(len(forecast), horizon)
+            self.assertTrue(all(0 <= value <= 1000 for value in forecast))
+        np.testing.assert_array_equal(model.state, state_before)
+        np.testing.assert_array_equal(model.covariance, covariance_before)
+
+    def test_live_horizon_selection_and_display_without_tk_window(self):
+        from unittest.mock import Mock
+        from Zombie_Game import SimulationGUI
+
+        gui = SimulationGUI.__new__(SimulationGUI)
+        gui.horizon_var = Mock()
+        gui.horizon_var.get.return_value = "25"
+        gui.forecast_horizon = 10
+        gui.rebuild_forecast = Mock()
+        gui.change_horizon()
+        self.assertEqual(gui.forecast_horizon, 25)
+        gui.rebuild_forecast.assert_called_once_with()
+
+        gui.horizon_var.get.return_value = "not a number"
+        gui.change_horizon()
+        self.assertEqual(gui.forecast_horizon, 25)
+        gui.horizon_var.set.assert_called_with("25")
+
+        gui.forecast_value_label = Mock()
+        gui.forecast_detail_label = Mock()
+        gui.zombie_history = [200]
+        gui.zombie_forecast = [201.0] * 24 + [207.6]
+        gui.forecast_tracker = ForecastTracker(horizon=25)
+        gui.window_var = Mock()
+        gui.window_var.get.return_value = 50
+        gui.update_forecast_display()
+        gui.forecast_value_label.config.assert_called_once_with(
+            text="ZOMBIES IN 25 TICKS: 208"
+        )
+        details = gui.forecast_detail_label.config.call_args.kwargs["text"]
+        self.assertIn("Now: 200", details)
+        self.assertIn("Predicted change: +8", details)
+
     def test_no_lookahead_metrics(self):
         tracker = ForecastTracker(horizon=2)
         tracker.record(0, 10, 12, 10)
