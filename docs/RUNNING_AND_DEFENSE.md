@@ -77,6 +77,16 @@ Run every discovered test:
 py -m unittest discover -s tests -v
 ```
 
+For the live defense, the orange **ZOMBIES IN N TICKS** readout above the
+simulation updates each simulation tick. Choose a horizon of **1–200 ticks**
+with the **Predict ticks ahead** spinner and press **Apply** (or Enter).
+The second line shows actual zombies, change versus current population, and
+model MAE versus persistence MAE for that horizon. After changing the horizon
+or the 20/50/100 observation window, historical observed counts are replayed
+for consistent scoring without changing the live game state. The forecast
+display is distinct from the orange dashed future line; the graph redraws
+every four ticks, but the prominent numeric forecast updates every tick.
+
 The repository includes:
 - `test_forecasting.py`: initialization, trend response, bounds, window
   sensitivity, invalid inputs, and no-lookahead tracker scoring.
