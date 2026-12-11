@@ -163,6 +163,9 @@ number continuously reports **ZOMBIES IN N TICKS** (default N=10), along with th
 current zombie count, predicted change, model MAE, persistence MAE, and
 selected sliding window. Use **Predict ticks ahead** (1–200) and **Apply** (or
 the spinner arrows / Enter) to change N without restarting the simulation.
+Both the **Sliding window** and **Predict ticks ahead** controls are directly
+under the orange forecast number at the **top of the window**, above the
+simulation canvases, so they remain reachable on shorter laptop displays.
 The forecast number refreshes after **every simulation tick**, even though the
 arena and graph are redrawn every fourth tick. Changing N or the window
 replays recorded observations to calculate MAE for the new setting;
