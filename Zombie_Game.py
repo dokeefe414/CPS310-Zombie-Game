@@ -574,14 +574,16 @@ class SimulationGUI:
             0, self.zombie_history[0], self.zombie_forecast[-1], self.zombie_history[0]
         )
 
-        controls = tk.Frame(root, bg="#1E1E1E")
-        controls.pack()
-        tk.Label(controls, text="Sliding window:", fg="white", bg="#1E1E1E").pack(side="left")
+        # Keep all forecasting controls in the visible top panel. Placing them
+        # below the 624px-tall canvases made them inaccessible on laptops.
+        controls = tk.Frame(forecast_panel, bg="#292929")
+        controls.pack(pady=(6, 0))
+        tk.Label(controls, text="Sliding window:", fg="white", bg="#292929").pack(side="left")
         for window in (20, 50, 100):
             tk.Radiobutton(controls, text=str(window), variable=self.window_var, value=window,
-                           command=self.change_window, fg="white", bg="#1E1E1E",
+                           command=self.change_window, fg="white", bg="#292929",
                            selectcolor="#444444").pack(side="left")
-        tk.Label(controls, text="   Predict ticks ahead:", fg="white", bg="#1E1E1E").pack(side="left")
+        tk.Label(controls, text="   Predict ticks ahead:", fg="white", bg="#292929").pack(side="left")
         self.horizon_spinbox = tk.Spinbox(
             controls, from_=1, to=200, width=5, textvariable=self.horizon_var,
             command=self.change_horizon, font=("Consolas", 11),
@@ -593,8 +595,8 @@ class SimulationGUI:
             controls, text="Apply", command=self.change_horizon,
             bg="#444444", fg="#FFFFFF", activebackground="#555555"
         ).pack(side="left")
-        tk.Label(controls, text="   Cyan: humans   Red: zombies   Orange: forecast",
-                 fg="white", bg="#1E1E1E").pack(side="left")
+        tk.Label(forecast_panel, text="Cyan: humans    Red: zombies    Orange: forecast",
+                 fg="#BFBFBF", bg="#292929", font=("Consolas", 9)).pack(pady=(3, 0))
 
         self.running = True
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
