@@ -595,8 +595,19 @@ class SimulationGUI:
             controls, text="Apply", command=self.change_horizon,
             bg="#444444", fg="#FFFFFF", activebackground="#555555"
         ).pack(side="left")
-        tk.Label(forecast_panel, text="Cyan: humans    Red: zombies    Orange: forecast",
-                 fg="#BFBFBF", bg="#292929", font=("Consolas", 9)).pack(pady=(3, 0))
+        # Agent-type legend matches the colors used by draw_arena().
+        legend = tk.Frame(forecast_panel, bg="#292929")
+        legend.pack(pady=(3, 0))
+        for name, color in (
+            ("Civilians", "#00D2FF"),
+            ("Armed humans", "#FFD700"),
+            ("Zombies", "#FF3333"),
+            ("Forecast", "#FFAA33"),
+        ):
+            tk.Label(
+                legend, text=f"● {name}", fg=color, bg="#292929",
+                font=("Consolas", 10, "bold"), padx=10
+            ).pack(side="left")
 
         self.running = True
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -787,7 +798,7 @@ class SimulationGUI:
         zombies = len(self.sim.zombies)
 
         status = (f"Step: {self.sim.tick_count:03d} | Civilians: {unarmed} | "
-                  f"Armed: {armed} | Zombies: {zombies}")
+                  f"Armed humans: {armed} | Zombies: {zombies}")
         if not self.sim.humans:
             status += "  [EXTINCTION (ZOMBIES WON)]"
         elif not self.sim.zombies:
