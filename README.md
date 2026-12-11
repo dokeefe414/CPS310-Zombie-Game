@@ -158,6 +158,19 @@ The Stage 2 GUI uses a dark-themed Tkinter interface with a simulation arena and
 
 Agents are drawn as small rectangles, allowing the interface to represent much larger populations than the original prototype. A status bar shows the tick number, surviving civilians, armed civilians, zombies, and total population. The graph tracks human and zombie counts over time and samples its plotted points to limit drawing work.
 
+**Live forecasting readout (presentation-friendly):** Above the arena, a prominent orange
+number continuously reports **ZOMBIES IN N TICKS** (default N=10), along with the
+current zombie count, predicted change, model MAE, persistence MAE, and
+selected sliding window. Use **Predict ticks ahead** (1–200) and **Apply** (or
+the spinner arrows / Enter) to change N without restarting the simulation.
+The forecast number refreshes after **every simulation tick**, even though the
+arena and graph are redrawn every fourth tick. Changing N or the window
+replays recorded observations to calculate MAE for the new setting;
+forecast scores only use predictions whose future target ticks have occurred.
+The numerical forecast is for the zombie population, not a command that changes
+Game Theory or agent behavior. Forecasts and scoring remain in memory during GUI
+play; PostgreSQL stores population history, not predicted values.
+
 The merged GUI redraws the arena and graph every fourth simulation tick, while simulation and forecasting still update each tick. The update loop is scheduled with Tkinter's `after(20, ...)`. This is a requested delay between GUI callbacks, **not a guaranteed simulation frame rate**. A run ends when all humans or all zombies have been eliminated, at which point the GUI displays the winning side and attempts to log the results.
 
 ### 8. Running Stage 2

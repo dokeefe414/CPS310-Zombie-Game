@@ -106,6 +106,7 @@ class SwarmIntegrationTests(unittest.TestCase):
             gui.zombie_history = [200, 200, 201, 202, 203, 202, 201]
             gui.draw_graph = Mock()
             gui.update_header = Mock()
+            gui.update_forecast_display = Mock()
             before_count = arena.tick_count
             before_a = {a: x.copy() for a, x in arena.swarm_learner.A_inv.items()}
             before_b = {a: x.copy() for a, x in arena.swarm_learner.b.items()}
@@ -124,6 +125,7 @@ class SwarmIntegrationTests(unittest.TestCase):
                                               before_b[action])
             gui.draw_graph.assert_called_once()
             gui.update_header.assert_called_once()
+            gui.update_forecast_display.assert_called_once()
         finally:
             arena.close()
 
