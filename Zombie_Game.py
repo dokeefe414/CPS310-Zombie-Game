@@ -535,6 +535,20 @@ class SimulationGUI:
         self.status_label = tk.Label(root, text="", font=("Consolas", 11, "bold"), fg="#FFFFFF", bg="#1E1E1E", pady=6)
         self.status_label.pack()
 
+        # A large, live numeric forecast is easier to follow than a shallow graph slope.
+        forecast_panel = tk.Frame(root, bg="#292929", padx=14, pady=7)
+        forecast_panel.pack(fill="x", padx=12, pady=(2, 6))
+        self.forecast_value_label = tk.Label(
+            forecast_panel, text="ZOMBIE FORECAST", font=("Consolas", 18, "bold"),
+            fg="#FFB347", bg="#292929"
+        )
+        self.forecast_value_label.pack()
+        self.forecast_detail_label = tk.Label(
+            forecast_panel, text="", font=("Consolas", 11),
+            fg="#FFFFFF", bg="#292929"
+        )
+        self.forecast_detail_label.pack()
+
         panes_frame = tk.Frame(root, bg="#1E1E1E")
         panes_frame.pack(padx=10, pady=5)
 
@@ -553,8 +567,12 @@ class SimulationGUI:
         self.forecaster = SlidingWindowAdaptiveKalman(window=forecast_window, capacity=self.total_initial)
         self.forecaster.update(self.zombie_history[0])
         self.forecast_horizon = 10
+        self.horizon_var = tk.StringVar(value=str(self.forecast_horizon))
         self.forecast_tracker = ForecastTracker(horizon=self.forecast_horizon)
         self.zombie_forecast = self.forecaster.predict(self.forecast_horizon)
+        self.forecast_tracker.record(
+            0, self.zombie_history[0], self.zombie_forecast[-1], self.zombie_history[0]
+        )
 
         controls = tk.Frame(root, bg="#1E1E1E")
         controls.pack()
@@ -563,15 +581,45 @@ class SimulationGUI:
             tk.Radiobutton(controls, text=str(window), variable=self.window_var, value=window,
                            command=self.change_window, fg="white", bg="#1E1E1E",
                            selectcolor="#444444").pack(side="left")
+        tk.Label(controls, text="   Predict ticks ahead:", fg="white", bg="#1E1E1E").pack(side="left")
+        self.horizon_spinbox = tk.Spinbox(
+            controls, from_=1, to=200, width=5, textvariable=self.horizon_var,
+            command=self.change_horizon, font=("Consolas", 11),
+            fg="#FFFFFF", bg="#333333", buttonbackground="#555555"
+        )
+        self.horizon_spinbox.pack(side="left", padx=4)
+        self.horizon_spinbox.bind("<Return>", lambda _event: self.change_horizon())
+        tk.Button(
+            controls, text="Apply", command=self.change_horizon,
+            bg="#444444", fg="#FFFFFF", activebackground="#555555"
+        ).pack(side="left")
         tk.Label(controls, text="   Cyan: humans   Red: zombies   Orange: forecast",
                  fg="white", bg="#1E1E1E").pack(side="left")
 
         self.running = True
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.update_forecast_display()
         self.update_loop()
 
     def change_window(self):
-        """Replay observed counts when window changes; don't reset the simulation."""
+        """Rebuild historical forecasts without restarting or changing the game."""
+        self.rebuild_forecast()
+
+    def change_horizon(self):
+        """Apply an integer horizon, then score only predictions for that horizon."""
+        try:
+            horizon = int(self.horizon_var.get())
+        except ValueError:
+            horizon = 0
+        if not 1 <= horizon <= 200:
+            self.horizon_var.set(str(self.forecast_horizon))
+            return
+        if horizon != self.forecast_horizon:
+            self.forecast_horizon = horizon
+            self.rebuild_forecast()
+
+    def rebuild_forecast(self):
+        """Replay observed zombie counts to keep MAE aligned with window and horizon."""
         self.forecaster = SlidingWindowAdaptiveKalman(
             window=self.window_var.get(), capacity=self.total_initial
         )
@@ -581,8 +629,27 @@ class SimulationGUI:
             prediction = self.forecaster.predict(self.forecast_horizon)[-1]
             self.forecast_tracker.record(tick, count, prediction, count)
         self.zombie_forecast = self.forecaster.predict(self.forecast_horizon)
+        self.update_forecast_display()
         self.draw_graph()
         self.update_header()
+
+    def update_forecast_display(self):
+        """Refresh the prominent prediction every tick, even between graph redraws."""
+        current = self.zombie_history[-1]
+        predicted = round(self.zombie_forecast[-1])
+        delta = predicted - current
+        self.forecast_value_label.config(
+            text=f"ZOMBIES IN {self.forecast_horizon} TICKS: {predicted:,}"
+        )
+        metrics = self.forecast_tracker.metrics()
+        accuracy = (
+            f"Model MAE: {metrics['mae']:.1f}  |  Naive MAE: {metrics['naive_mae']:.1f}"
+            if metrics["n"] else f"Accuracy warming up ({self.forecast_horizon}-tick horizon)"
+        )
+        self.forecast_detail_label.config(
+            text=f"Now: {current:,}  |  Predicted change: {delta:+,}  |  "
+                 f"Window: {self.window_var.get()}  |  {accuracy}"
+        )
 
     def on_close(self):
         self.running = False
@@ -619,6 +686,7 @@ class SimulationGUI:
                 self.sim.tick_count, self.zombie_history[-1],
                 self.zombie_forecast[-1], self.zombie_history[-1]
             )
+            self.update_forecast_display()
 
             # Physics and forecasting run every tick; expensive canvas redraw is throttled.
             if self.sim.tick_count % self.render_every == 0 or not self.sim.humans or not self.sim.zombies:
@@ -716,13 +784,8 @@ class SimulationGUI:
         armed = sum(1 for h in self.sim.humans if isinstance(h, ArmedHuman))
         zombies = len(self.sim.zombies)
 
-        predicted = round(self.zombie_forecast[-1])
-        metrics = self.forecast_tracker.metrics()
-        score = (f" | 10-tick MAE: {metrics['mae']:.1f}"
-                 if metrics['n'] else " | Forecast warming up")
         status = (f"Step: {self.sim.tick_count:03d} | Civilians: {unarmed} | "
-                  f"Armed: {armed} | Zombies: {zombies} | "
-                  f"Zombies +10: {predicted}{score}")
+                  f"Armed: {armed} | Zombies: {zombies}")
         if not self.sim.humans:
             status += "  [EXTINCTION (ZOMBIES WON)]"
         elif not self.sim.zombies:
