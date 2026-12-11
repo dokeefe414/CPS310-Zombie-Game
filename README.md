@@ -152,9 +152,14 @@ The simulation records human and zombie population counts in memory as it runs. 
 ### 7. Tkinter Visualization
 The Stage 2 GUI uses a dark-themed Tkinter interface with a simulation arena and a live population graph.
 
-- **Cyan:** unarmed civilians
-- **Yellow:** armed civilians
-- **Red:** zombies (current merged GUI)
+- **Cyan:** civilians (unarmed humans)
+- **Yellow:** armed humans
+- **Red:** zombies
+- **Orange:** future zombie-population forecast
+
+The GUI displays these **four separately labeled, color-coded categories** in a
+legend above the simulation; it does not group armed and unarmed humans under
+the same cyan label.
 
 Agents are drawn as small rectangles, allowing the interface to represent much larger populations than the original prototype. A status bar shows the tick number, surviving civilians, armed civilians, zombies, and total population. The graph tracks human and zombie counts over time and samples its plotted points to limit drawing work.
 
