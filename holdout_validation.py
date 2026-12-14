@@ -30,7 +30,7 @@ def split_seeds(seeds, seed=2026):
     if len(unique) < 5:
         raise ValueError("At least five independent seeds are required")
     rng = np.random.default_rng(seed)
-    shuffled = list(rng.permutation(unique).astype(int))
+    shuffled = [int(value) for value in rng.permutation(unique)]
     n = len(shuffled)
     n_train = max(1, int(n * 0.6))
     n_val = max(1, int(n * 0.2))
