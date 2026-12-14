@@ -1,0 +1,68 @@
+name: Research pilot validation
+
+on:
+  pull_request:
+    paths:
+      - "research_report.py"
+      - "research_lab.py"
+      - "policy_lab.py"
+      - "tests/test_postcourse_platform.py"
+      - ".github/workflows/research-pilot.yml"
+  workflow_dispatch:
+
+jobs:
+  research-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install research dependencies
+        run: python -m pip install numpy psycopg2-binary matplotlib
+      - name: Run full regression suite
+        run: python -m unittest discover -s tests -v
+      - name: Generate 12-seed no-intervention histories
+        run: |
+          python experiment_runner.py --agents 200 --ticks 160 \
+            --seeds 1 2 3 4 5 6 7 8 9 10 11 12 \
+            --windows 20 --horizons 5 10 20 \
+            --output results/pilot/history
+      - name: Compare forecasting models
+        run: |
+          python research_lab.py --input results/pilot/history \
+            --output results/pilot/lab --windows 20 --horizons 5 10 20
+      - name: Compare strategies and changed-policy forecasting
+        run: |
+          python policy_lab.py --agents 200 --ticks 160 \
+            --seeds 1 2 3 4 5 6 7 8 9 10 11 12 \
+            --shift-tick 80 --window 20 --horizons 5 10 20 \
+            --output results/pilot/policies
+      - name: Generate uncertainty and adaptation evidence
+        run: |
+          python research_report.py --lab results/pilot/lab \
+            --policy results/pilot/policies \
+            --output results/pilot/evidence
+      - name: Build pilot browser dashboard
+        run: |
+          python dashboard.py --history results/pilot/history \
+            --lab results/pilot/lab --policy results/pilot/policies \
+            --output results/pilot/dashboard.html
+      - name: Validate saved report and dataset
+        run: |
+          test -s results/pilot/evidence/RESEARCH_REPORT.md
+          test -s results/pilot/evidence/model_advantages.csv
+          test -s results/pilot/evidence/strategy_advantages.csv
+          test -s results/pilot/evidence/shift_effects.csv
+          test -s results/pilot/evidence/adaptation_timecourse.csv
+          test -s results/pilot/dashboard.html
+          test -s results/pilot/policies/paired_shift_model_errors.csv
+          echo "Research pilot report:"
+          cat results/pilot/evidence/RESEARCH_REPORT.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zombie-research-pilot
+          path: results/pilot/
+          retention-days: 30
