@@ -1,0 +1,64 @@
+name: True dynamics intervention research
+
+on:
+  pull_request:
+    paths:
+      - "Zombie_Game.py"
+      - "experiment_runner.py"
+      - "dynamics_lab.py"
+      - "tests/test_dynamics_lab.py"
+      - ".github/workflows/true-dynamics.yml"
+  workflow_dispatch:
+    inputs:
+      agents:
+        description: "Agent count (larger runs cost more)"
+        type: choice
+        options: ["200", "1000"]
+        default: "200"
+
+jobs:
+  generator-intervention:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: python -m pip install numpy matplotlib psycopg2-binary
+      - name: Run all regression tests
+        run: python -m unittest discover -s tests -v
+      - name: Generate real dynamics changes with paired seeds
+        env:
+          SELECTED_AGENTS: ${{ github.event_name == 'workflow_dispatch' && inputs.agents || '200' }}
+        run: |
+          python dynamics_lab.py --agents "$SELECTED_AGENTS" --ticks 160 \
+            --seeds 1 2 3 4 5 6 7 8 9 10 11 12 \
+            --shift-tick 80 --window 20 --horizons 5 10 20 \
+            --output results/true_dynamics
+      - name: Verify generator interventions and reports
+        run: |
+          test -s results/true_dynamics/seed_model_metrics.csv
+          test -s results/true_dynamics/simulation_outcomes.csv
+          test -s results/true_dynamics/paired_dynamics_effects.csv
+          test -s results/true_dynamics/DYNAMICS_REPORT.md
+          python - <<'PY'
+          import csv
+          from pathlib import Path
+          f=Path('results/true_dynamics/simulation_outcomes.csv')
+          with f.open(newline='') as stream:
+              records=list(csv.DictReader(stream))
+          assert len(records) == 12*4
+          assert {r['arm'] for r in records} == {
+              'control','zombie_speed_x2','zombie_speed_half','zombie_bite_x2'}
+          PY
+          cat results/true_dynamics/DYNAMICS_REPORT.md
+      - name: Save reproducible dynamics experiment
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zombie-true-dynamics-research
+          path: results/true_dynamics/
+          if-no-files-found: warn
+          retention-days: 30

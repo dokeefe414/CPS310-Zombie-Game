@@ -41,10 +41,16 @@ def evaluate_series(counts, windows=(20, 50, 100), horizons=(10, 25, 50), capaci
     return output
 
 
-def run_simulation(agents, ticks, seed, workers=1, shift_tick=None, shift_mode="rush_only"):
+def run_simulation(agents, ticks, seed, workers=1, shift_tick=None, shift_mode="rush_only",
+                   dynamics_shift=None):
     """One seed-controlled run, with complete tick-by-tick population history."""
     if agents < 3 or ticks < 1:
         raise ValueError("agents must be >=3 and ticks >=1")
+    if dynamics_shift is not None:
+        if shift_tick is None or shift_tick > ticks:
+            raise ValueError("Dynamics intervention requires a reachable shift_tick")
+        if dynamics_shift not in ("zombie_speed_x2", "zombie_speed_half", "zombie_bite_x2"):
+            raise ValueError("Unknown zombie dynamics intervention")
     random.seed(seed)
     np.random.seed(seed)
     regular = round(agents * .75)
@@ -61,7 +67,18 @@ def run_simulation(agents, ticks, seed, workers=1, shift_tick=None, shift_mode="
             if not sim.humans or not sim.zombies:
                 break
             if shift_tick is not None and sim.tick_count + 1 == shift_tick:
-                sim.strategy_mode = shift_mode
+                if dynamics_shift is None:
+                    sim.strategy_mode = shift_mode
+                else:
+                    if dynamics_shift in ("zombie_speed_x2", "zombie_speed_half"):
+                        factor = 2.0 if dynamics_shift == "zombie_speed_x2" else 0.5
+                        sim.zombie_speed_factor = factor
+                        for zombie in sim.zombies:
+                            zombie.base_speed = 2.28 * factor
+                    elif dynamics_shift == "zombie_bite_x2":
+                        sim.zombie_bite_factor = 2.0
+                        for zombie in sim.zombies:
+                            zombie.bite_damage = 104.0
             sim.step()
             records.append({"tick": sim.tick_count, "humans": len(sim.humans),
                             "zombies": len(sim.zombies), "strategy": sim.strategy_mode})
