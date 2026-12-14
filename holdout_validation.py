@@ -313,6 +313,15 @@ def run(input_dir, output_dir, horizons=(5, 10, 20), window=20,
                          f"MAE {entry['mean_mae']:.4f}, normalized "
                          f"{entry['mean_normalized_mae']:.5f} "
                          f"({entry['seeds']} test seed trajectories)")
+    lines += ["", "## All candidate models on held-out test trajectories (diagnostic only)", "",
+              "The model choice above was frozen using validation; this table does not retune it.", "",
+              "| Horizon | Candidate | Mean MAE | Mean normalized MAE | Test seeds |",
+              "| ---: | --- | ---: | ---: | ---: |"]
+    for entry in sorted(aggregate(test), key=lambda r: (r["horizon"], r["model"])):
+        lines.append(
+            f'| {entry["horizon"]} | {entry["model"]} | {entry["mean_mae"]:.4f} '
+            f'| {entry["mean_normalized_mae"]:.5f} | {entry["seeds"]} |'
+        )
     lines += ["", "## Limitations", "",
               "- Simulation seed split prevents the same seed appearing across train/val/test.",
               "- Results reflect specific agent counts, windows and forecast horizons.",
