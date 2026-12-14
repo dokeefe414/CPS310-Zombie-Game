@@ -374,6 +374,9 @@ class SimulationPlayground:
         self.tick_count = 0
         # Research-only intervention; default preserves Owen's Thompson Sampling.
         self.strategy_mode = "thompson"
+        # Research-only multipliers; 1.0 preserves all existing GUI mechanics.
+        self.zombie_speed_factor = 1.0
+        self.zombie_bite_factor = 1.0
 
         self.initial_regular = 0
         self.initial_armed = 0
@@ -451,7 +454,12 @@ class SimulationPlayground:
             self.zombies.append(Zombie(x=random.uniform(50, self.width - 50), y=random.uniform(50, self.height - 50)))
 
     def convert_human_to_zombie(self, human: Human):
-        self.new_zombies.append(Zombie(x=human.x, y=human.y))
+        # Conversions after a research intervention inherit the active dynamics.
+        self.new_zombies.append(Zombie(
+            x=human.x, y=human.y,
+            base_speed=2.28 * self.zombie_speed_factor,
+            bite_damage=52.0 * self.zombie_bite_factor,
+        ))
 
     def rebuild_spatial_grids(self):
         self.human_grid.clear()
