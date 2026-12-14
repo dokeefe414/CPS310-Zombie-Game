@@ -8,6 +8,56 @@ This CPS310 project is an agent-based zombie outbreak simulation. Civilians, arm
 
 The project began as a small Stage 1 prototype. **Stage 2 introduced a 10,000-agent configuration**, spatial partitioning, multiprocessing-assisted target searches, PostgreSQL run logging, and a redesigned Tkinter display. The merged game defaults to **1,000 agents** in the GUI for responsiveness; larger headless runs remain configurable.
 
+## Held-out validation and experimental GRU/LSTM comparison
+
+This next research phase adds **true seed-disjoint training, validation and
+test groups** (60/20/20, for 30 seeds: 18 training / 6 validation /
+6 held-out testing). It compares persistence and the unchanged Adaptive
+Kalman Filter with a trained regularized **ridge forecaster**. GRU and LSTM
+models are optional (PyTorch is *not* needed for the default pipeline).
+
+Training uses only windows from training trajectories. Validation chooses
+a model separately at each forecast horizon using **normalized MAE**;
+the held-out seeds are evaluated only after those choices are frozen.
+Forecast windows contain observations only through the forecast origin;
+future values are used solely to construct training targets or to score
+predictions at their mature target ticks.
+
+```powershell
+# Generate a reproducible dataset of thirty independent simulations:
+py experiment_runner.py --agents 200 --ticks 160 --seeds 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 --windows 20 --horizons 5 10 20 --output results/holdout/history
+# Fit ridge on train seeds, select using validation seeds and evaluate on test seeds:
+py holdout_validation.py --input results/holdout/history --output results/holdout/base --window 20 --horizons 5 10 20
+# Prespecified observation-only shift, applied after tick 80:
+py holdout_validation.py --input results/holdout/history --output results/holdout/sensor_shift --window 20 --horizons 5 10 20 --sensor-shift 80 --sensor-offset 0.05
+# Optional heavyweight recurrent comparison — explicitly install PyTorch first:
+py -m pip install torch
+py holdout_validation.py --input results/holdout/history --output results/holdout/neural --neural --epochs 8
+```
+
+The `holdout_validation.py` outputs include per-seed validation and test
+errors, per-model summaries, `selected_test_summary.csv` and a readable
+`HOLDOUT_REPORT.md`; `config.json` records exact seed partitions and
+the validation-selected model for each horizon. Initial capacity is known
+from each trajectory's tick-zero human/zombie counts and is used only
+for scale-normalization and forecast clipping.
+
+The observation shift is an artificial *sensor offset*: it adds a bounded
+5%-of-capacity bias after tick 80, without changing the underlying
+agent decisions or the game policy. It is **not evidence of adaptation
+to a changed generator**. Running the shifted scenario is a prespecified
+sensitivity check, not permission to tune repeatedly on the test results.
+
+The [30-seed held-out GitHub Actions workflow](.github/workflows/heldout-validation.yml)
+runs the default ridge/Kalman/persistence comparison and the sensor stress
+scenario. GRU/LSTM training is **manual-only**, because PyTorch costs
+additional compute and its models must be validated before any claim
+that neural forecasting is superior. The complete results are exported
+as a 30-day GitHub Actions artifact. Existing live game behavior,
+forecaster and Owen's Game Theory learner remain unchanged.
+
+---
+
 ## Multi-regime validation (next research phase)
 
 The 12-seed, 200-agent research pilot showed that the Adaptive Kalman Filter
