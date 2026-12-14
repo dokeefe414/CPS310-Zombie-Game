@@ -8,6 +8,52 @@ This CPS310 project is an agent-based zombie outbreak simulation. Civilians, arm
 
 The project began as a small Stage 1 prototype. **Stage 2 introduced a 10,000-agent configuration**, spatial partitioning, multiprocessing-assisted target searches, PostgreSQL run logging, and a redesigned Tkinter display. The merged game defaults to **1,000 agents** in the GUI for responsiveness; larger headless runs remain configurable.
 
+## Forecast response curves, online detection, and known control input
+
+`response_lab.py` extends real agent-dynamics experiments to study
+**how quickly** a forecaster reacts after the rules change. It also
+implements an online two-sided CUSUM alarm and a deliberately simple
+comparison between forecasts with and without knowledge of the actual
+intervention signal `u_t`.
+
+```powershell
+# Regenerate trajectories with 12 seeds not used in the previous dynamics pilot:
+py dynamics_lab.py --agents 200 --ticks 160 --seeds 31 32 33 34 35 36 37 38 39 40 41 42 --shift-tick 80 --window 20 --horizons 5 10 20 --output results/response_study/dynamics
+# Analyze adaptation over origin-age buckets, control signals and alarms:
+py response_lab.py --input results/response_study/dynamics --output results/response_study/evaluation --window 20 --horizons 5 10 20 --warmup 25
+```
+
+**Models.** Naive persistence, unchanged Adaptive Kalman, an ordinary
+history-only trend forecaster, and a forecaster that receives the *known
+rule-intervention tick*. Both trend forecasters extrapolate with the
+same prespecified 8-tick decay, but the informed version uses only
+post-intervention observations to estimate its slope. Knowing `u_t`
+does not mean knowing the future, identifying the true generator, or
+having an input-output model of the zombie physics. The control-aware
+forecast is an intentionally limited **information advantage baseline**.
+
+**Detection.** CUSUM observes only one-tick zombie-count changes,
+calibrates from the first 25 observations, then raises an online alarm
+when its accumulated deviation exceeds a fixed threshold. The
+intervention time is *not* supplied to the detector. Report **false
+alarms** and missed detections alongside mean detection delay; a
+control trajectory has no genuine change and therefore all of its
+alarms are false detections. No look-ahead is permitted.
+
+Outputs include `origin_errors.csv`, `adaptation_by_seed.csv`,
+`u_advantages.csv`, `detector_outcomes.csv`, a readable
+`RESPONSE_REPORT.md`, and `config.json`. Errors are grouped by
+forecast origin age (0–9, 10–24, 25–49, 50+ ticks after change),
+then paired by seed before computing exploratory confidence intervals.
+Forecasts crossing the intervention time are omitted.
+
+The [automated response-study workflow](.github/workflows/response-research.yml)
+runs this complete study on twelve new seed IDs and uploads all raw
+histories and computed results in a GitHub artifact. The live game,
+Owen's learner and current Kalman predictions are unchanged.
+
+---
+
 ## True generator-side dynamics interventions
 
 The research platform can now intervene in the **actual game dynamics**, not
