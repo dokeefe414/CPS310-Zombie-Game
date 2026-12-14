@@ -40,19 +40,31 @@ jobs:
           python holdout_validation.py --input results/holdout/history \
             --output results/holdout/sensor_shift --window 20 \
             --horizons 5 10 20 --sensor-shift 80 --sensor-offset 0.05
-      - name: Optional PyTorch recurrent benchmark (manual opt-in)
-        if: github.event_name == 'workflow_dispatch' && inputs.neural
+      - name: Install CPU-only PyTorch for recurrent benchmark
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Run GRU and LSTM comparison on independent test seeds
         run: |
-          python -m pip install torch
           python holdout_validation.py --input results/holdout/history \
             --output results/holdout/neural --window 20 --horizons 5 10 20 \
             --neural --epochs 8
+      - name: Check recurrent models actually evaluated
+        run: |
+          python - <<'PY'
+          import csv
+          with open('results/holdout/neural/test_summary.csv', newline='') as f:
+              rows=list(csv.DictReader(f))
+          models={r['model'] for r in rows}
+          assert {'gru','lstm','adaptive_kalman','naive','ridge'} <= models
+          print('Validated model outputs:', sorted(models))
+          PY
+          cat results/holdout/neural/HOLDOUT_REPORT.md
       - name: Check reports and split integrity
         run: |
           test -s results/holdout/base/test_summary.csv
           test -s results/holdout/base/selected_test_summary.csv
           test -s results/holdout/base/HOLDOUT_REPORT.md
           test -s results/holdout/sensor_shift/selected_test_summary.csv
+          test -s results/holdout/neural/test_summary.csv
           python - <<'PY'
           import json
           from pathlib import Path

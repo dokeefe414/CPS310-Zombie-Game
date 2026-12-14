@@ -95,6 +95,10 @@ class HoldoutTests(unittest.TestCase):
                 self.assertTrue((folder/"eval"/name).is_file())
             meta=json.loads((folder/"eval"/"config.json").read_text())
             self.assertEqual(meta["sensor_shift"],30)
+            report=(folder/"eval"/"HOLDOUT_REPORT.md").read_text()
+            self.assertIn("All candidate models on held-out test trajectories", report)
+            self.assertIn("| 3 | adaptive_kalman |", report)
+            self.assertIn("| 3 | ridge |", report)
 
     def test_optional_neural_missing_dependency_message(self):
         import builtins
