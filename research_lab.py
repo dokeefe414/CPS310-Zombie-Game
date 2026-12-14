@@ -13,7 +13,7 @@ import numpy as np
 from forecasting import SlidingWindowAdaptiveKalman
 
 
-def score_history(counts, horizons=(10, 25, 50), window=50, arima=False):
+def score_history(counts, horizons=(10, 25, 50), window=50, arima=False, capacity=None):
     """Return error records; only score forecasts after their target tick exists."""
     if len(counts) < 2 or not horizons or min(horizons) < 1:
         raise ValueError("Need a history with >=2 counts and positive horizons")
@@ -22,7 +22,7 @@ def score_history(counts, horizons=(10, 25, 50), window=50, arima=False):
             from statsmodels.tsa.arima.model import ARIMA
         except ImportError as error:
             raise RuntimeError("ARIMA requires: py -m pip install statsmodels") from error
-    model = SlidingWindowAdaptiveKalman(window=window, capacity=max(1, int(max(counts))))
+    model = SlidingWindowAdaptiveKalman(window=window, capacity=capacity)
     forecasts = []
     for tick, actual in enumerate(counts):
         model.update(actual)
@@ -33,7 +33,7 @@ def score_history(counts, horizons=(10, 25, 50), window=50, arima=False):
         # Empirical local drift: an intentionally simple trend benchmark.
         slope = (float(recent[-1]) - float(recent[0])) / max(1, len(recent) - 1)
         models["rolling_trend"] = [
-            max(0.0, min(max(counts), float(actual) + slope * h))
+            max(0.0, min(capacity, float(actual) + slope * h) if capacity else float(actual) + slope * h)
             for h in range(1, hmax + 1)
         ]
         if arima and tick >= max(25, window):
@@ -42,7 +42,7 @@ def score_history(counts, horizons=(10, 25, 50), window=50, arima=False):
                                order=(1, 1, 0)).fit()
                 predicted = fitted.forecast(steps=hmax)
                 models["arima_110"] = [
-                    max(0.0, min(max(counts), float(value))) for value in predicted
+                    max(0.0, min(capacity, float(value)) if capacity else float(value)) for value in predicted
                 ]
             except (ValueError, np.linalg.LinAlgError):
                 # A failed fit is unavailable, not silently replaced by naive.
@@ -123,9 +123,11 @@ def run(input_dir, output_dir, horizons=(10, 25, 50), window=50, arima=False):
     for path in paths:
         seed = int(path.stem.split("_")[-1])
         with path.open(newline="", encoding="utf-8") as handle:
-            counts = [int(r["zombies"]) for r in csv.DictReader(handle)]
+            history = list(csv.DictReader(handle))
+            counts = [int(r["zombies"]) for r in history]
+            capacity = int(history[0]["zombies"]) + int(history[0]["humans"])
         all_errors.extend({"seed": seed, **row} for row in
-                          score_history(counts, horizons, window, arima=arima))
+                          score_history(counts, horizons, window, arima=arima, capacity=capacity))
     summary = summarize(all_errors)
     confidence = paired_seed_bootstrap(summary)
     write_csv(out / "forecast_errors.csv", all_errors)
