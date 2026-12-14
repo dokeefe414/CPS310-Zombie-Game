@@ -8,6 +8,53 @@ This CPS310 project is an agent-based zombie outbreak simulation. Civilians, arm
 
 The project began as a small Stage 1 prototype. **Stage 2 introduced a 10,000-agent configuration**, spatial partitioning, multiprocessing-assisted target searches, PostgreSQL run logging, and a redesigned Tkinter display. The merged game defaults to **1,000 agents** in the GUI for responsiveness; larger headless runs remain configurable.
 
+## Multi-regime validation (next research phase)
+
+The 12-seed, 200-agent research pilot showed that the Adaptive Kalman Filter
+could lose to the persistence baseline at small population sizes, despite
+outperforming it in the earlier five-seed 1,000-agent study. The next step
+is testing *both settings using matched new experiments* rather than
+treating different horizons and regimes as directly comparable.
+
+```powershell
+# Run from project root; review the workload before large experiments:
+py -m unittest discover -s tests -v
+py multi_regime.py --agents 200 1000 --ticks 160 --seeds 1 2 3 --window 20 --horizons 5 10 20 --shift-fractions 0.4 0.6 --output results/multi_regime/medium
+# Optional heavy experiment (must be initiated explicitly):
+py multi_regime.py --agents 5000 --ticks 100 --seeds 1 2 --window 20 --horizons 5 10 20 --shift-fractions 0.5 --output results/multi_regime/large
+```
+
+`multi_regime.py` runs each combination of population size, seed, and
+intervention tick with the original Thompson policy as the matched control
+and the opt-in rush-only switch at the specified tick. It reuses the same
+control trajectory across shift times and scores persistence, Adaptive
+Kalman and rolling-trend predictions on exactly the same trajectory.
+
+Outputs under `results/multi_regime/`:
+- `run_manifest.csv`: runtime, completed ticks, early extinctions and final populations.
+- `seed_metrics.csv`: model MAE by seed, agent count, regime, phase and horizon.
+- `model_advantages_by_regime.csv`: positive values mean the candidate beats persistence.
+- `intervention_effects_by_regime.csv`: positive values mean post-switch error
+  is larger than matched control error.
+- `MULTI_REGIME_REPORT.md`: per-regime, seed-bootstrap confidence intervals.
+- `config.json` and individual control/shift histories for full reproduction.
+
+All post-change comparisons **exclude predictions originating before the
+intervention and targeting after it**. Comparisons never pool 200 and
+1,000-agent MAEs or treat overlapping forecasts as independent seeds.
+After strategy divergence, randomness consumption can differ, so the
+experiments alone do not establish causality. Early extinction can
+reduce completed forecast counts. No default forecasting or Game Theory
+algorithm is changed.
+
+[Multi-regime GitHub Actions workflow](.github/workflows/multi-regime.yml)
+automatically runs a moderate 200/1,000-agent test on relevant pull
+requests. A 5,000-agent variant is **manual-only** because its cost
+can be substantial. GitHub's 30-day run artifact contains generated data;
+raw results remain excluded from Git version control.
+
+---
+
 ## Post-course AI research platform (experimental)
 
 The original playable game remains `py Zombie_Game.py`. The tools below are
