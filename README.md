@@ -8,6 +8,101 @@ This CPS310 project is an agent-based zombie outbreak simulation. Civilians, arm
 
 The project began as a small Stage 1 prototype. **Stage 2 introduced a 10,000-agent configuration**, spatial partitioning, multiprocessing-assisted target searches, PostgreSQL run logging, and a redesigned Tkinter display. The merged game defaults to **1,000 agents** in the GUI for responsiveness; larger headless runs remain configurable.
 
+## Post-course AI research platform (experimental)
+
+The original playable game remains `py Zombie_Game.py`. The tools below are
+**opt-in headless research additions**, not claims of validated AI improvements.
+The existing `models.py` Thompson Sampling implementation and normal GUI
+defaults remain unchanged.
+
+### 1. Generate a shared, seeded population dataset
+
+```powershell
+py -m pip install numpy matplotlib psycopg2-binary
+py -m unittest discover -s tests -v
+py experiment_runner.py --agents 1000 --ticks 300 --seeds 1 2 3 4 5 --output results/control_v1
+```
+
+### 2. Forecasting Model Lab
+
+```powershell
+py research_lab.py --input results/control_v1 --output results/model_lab --windows 50 --horizons 10 25 50
+# Optional true ARIMA(1,1,0), fit separately from past observations:
+py -m pip install statsmodels
+py research_lab.py --input results/control_v1 --output results/model_lab_arima --arima
+```
+
+Outputs: `forecast_errors.csv` contains prediction-origin/target rows;
+`model_metrics.csv` reports per-seed/horizon MAE and RMSE; and
+`paired_confidence.csv` compares matched per-seed MAEs against persistence,
+using a fixed-seed percentile bootstrap. Comparisons share the same population
+trajectory within each seed. ARIMA is opt-in because repeated rolling fits can
+be computationally expensive; a failed fit is omitted, **not treated as a
+correct prediction**. The Kalman Filter itself is unchanged.
+
+### 3. Game Theory strategy tests and adaptation research
+
+```powershell
+py policy_lab.py --agents 1000 --ticks 300 --seeds 1 2 3 4 5 --shift-tick 150 --output results/policy_lab
+```
+
+The original contextual Thompson Sampling policy is compared with
+**opt-in** fixed rush/flank/rally controls. The lab records win rate, survival,
+final zombie populations, population-area summary and per-seed histories.
+Separately, it reruns matched seeded control and tick-150 rush-intervention
+experiments, saving **Adaptive Kalman** pre/post model errors for both arms in
+`paired_shift_model_errors.csv` (a gap previously noted in the project).
+The full outputs include `policy_outcomes.csv`,
+`policy_summary.csv`, `matched_phase_metrics.csv` and raw trajectories.
+Different strategies may consume random numbers differently after they
+diverge. Seed matching is useful but is **not enough for causal attribution**.
+No policy has been declared superior before collecting outcomes.
+
+### 4. Engine benchmarking
+
+```powershell
+# Small diagnostic first:
+py benchmark_simulation.py --agents 100 --ticks 10 --workers 1 2 --seeds 1 --output results/benchmark_smoke
+# Only attempt 1k, 5k and 10k on a machine with sufficient capacity:
+py benchmark_simulation.py --agents 1000 5000 10000 --ticks 100 --workers 1 2 4 --seeds 1 2 3 --output results/benchmark
+```
+
+The benchmark measures real wall-clock seconds, ticks per second and average
+milliseconds per completed tick, including multiprocessing overhead. It does
+**not** claim 75–80% CPU usage, or that 10k agents can be processed in real
+time. Early extinction can result in fewer completed ticks; always check
+`completed_ticks` before interpreting timings. Results include individual
+runs and a summary, plus the exact configuration.
+
+### 5. Offline browser research dashboard
+
+```powershell
+py dashboard.py --history results/control_v1 --lab results/model_lab --policy results/policy_lab --bench results/benchmark --output results/dashboard.html
+start results/dashboard.html
+```
+
+This creates a self-contained HTML dashboard with tabs for population history,
+forecasting comparisons, seed-level uncertainty, Game Theory policies,
+intervention effects and performance. Missing input datasets are explicitly
+marked instead of manufacturing data. It works without a web server. This is
+**an offline research dashboard**, not yet a live web replacement for Tkinter.
+Regenerate the HTML after new experiment runs.
+
+### Validation and project limits
+
+- Run `py -m unittest discover -s tests -v` before merging and after pulling.
+- Use the GUI manually to verify current agent behavior, orange forecast and controls.
+- Headless CI does not verify Tkinter layout or PostgreSQL configuration.
+- The fixed-strategy controls do not modify the original learner; when no
+  experimental mode is selected, Thompson Sampling remains default.
+- Bootstrapped intervals resample independent **seeds**, not overlapping
+  per-tick forecasts, and are descriptive; sufficiently many seeds and
+  multiple shift conditions remain necessary for rigorous conclusions.
+- Results in `results/` are ignored by Git to avoid committing large data files.
+- Team-owned strategic model changes should be reviewed with Owen.
+
+---
+
 ## Documentation and Where to Start
 
 This repository includes multiple reading paths so you can learn the project
