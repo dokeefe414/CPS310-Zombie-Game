@@ -1,0 +1,60 @@
+name: Type and magnitude aware forecasting research
+
+on:
+  pull_request:
+    paths:
+      - "control_type_lab.py"
+      - "tests/test_control_type_lab.py"
+      - ".github/workflows/control-type-research.yml"
+  workflow_dispatch:
+
+jobs:
+  typed-control-evaluation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install research dependencies
+        run: python -m pip install numpy matplotlib psycopg2-binary
+      - name: Full regression suite
+        run: python -m unittest discover -s tests -v
+      - name: Generate independent 30-seed physical dynamics trajectories
+        run: |
+          python dynamics_lab.py --agents 200 --ticks 160 \
+            --seeds $(seq 101 130) --shift-tick 80 --window 20 \
+            --horizons 5 10 20 --output results/typed_control/dynamics
+      - name: Fit and evaluate blind, timing and typed control forecasters
+        run: |
+          python control_type_lab.py \
+            --input results/typed_control/dynamics \
+            --output results/typed_control/evaluation \
+            --horizons 5 10 20 --window 20
+      - name: Check held-out provenance and results
+        run: |
+          python - <<'PY'
+          import csv,json
+          from pathlib import Path
+          root=Path('results/typed_control/evaluation')
+          for f in ('test_by_seed.csv','validation_by_seed.csv',
+                    'test_paired_advantages.csv','TYPE_AWARE_REPORT.md','config.json'):
+              assert (root/f).stat().st_size>0,f
+          meta=json.loads((root/'config.json').read_text())
+          sets=[set(meta['seeds'][key]) for key in ('train','validation','test')]
+          assert [len(x) for x in sets]==[18,6,6]
+          assert not (sets[0]&sets[1] or sets[0]&sets[2] or sets[1]&sets[2])
+          with (root/'test_by_seed.csv').open(newline='') as stream:
+              models={r['model'] for r in csv.DictReader(stream)}
+          assert models == {'blind','timing','typed','naive','adaptive_kalman'},models
+          PY
+          cat results/typed_control/evaluation/TYPE_AWARE_REPORT.md
+      - name: Upload raw trials and disjoint-seed evaluation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zombie-control-type-forecast-study
+          path: results/typed_control/
+          retention-days: 30
+          if-no-files-found: warn
