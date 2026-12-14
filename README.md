@@ -8,6 +8,49 @@ This CPS310 project is an agent-based zombie outbreak simulation. Civilians, arm
 
 The project began as a small Stage 1 prototype. **Stage 2 introduced a 10,000-agent configuration**, spatial partitioning, multiprocessing-assisted target searches, PostgreSQL run logging, and a redesigned Tkinter display. The merged game defaults to **1,000 agents** in the GUI for responsiveness; larger headless runs remain configurable.
 
+## Learned control type and magnitude study
+
+`control_type_lab.py` extends the previous timing-only response study
+to **learn a mapping from known intervention signals to future changes**.
+It compares three regularized linear forecasters that receive successively
+more information while sharing the same history features and training protocol:
+
+- **Blind:** past/current zombie-count history only.
+- **Timing:** history plus whether/when an intervention has occurred.
+- **Typed:** history, timing, and the signed physical control input:
+  zombie speed ×2 = +1.0 speed, speed ×0.5 = -0.5 speed, or
+  bite damage ×2 = +1.0 bite. Controls are zero for unchanged runs.
+
+Each forecaster predicts the future count *change*, not the entire
+trajectory; its predictions are clipped to valid population bounds.
+Training uses only seed-level training trajectories; ridge penalties
+are picked separately for each model/horizon using **validation seeds**.
+The six held-out test seeds are scored **once after selection**.
+A model receiving a control type is privileged relative to a blind model;
+it is not an oracle or a proven identification of the full generator `G`.
+
+```powershell
+# 30 independent simulation seeds, including three genuine physics changes:
+py dynamics_lab.py --agents 200 --ticks 160 --seeds 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 --shift-tick 80 --output results/typed_control/dynamics
+py control_type_lab.py --input results/typed_control/dynamics --output results/typed_control/evaluation
+```
+
+Outputs include `validation_by_seed.csv`, `test_by_seed.csv`,
+`test_paired_advantages.csv`, `config.json` with the seed split and
+selected regularization penalties, and `TYPE_AWARE_REPORT.md`.
+Results are paired by **seed and regime**, and their exploratory 95%
+bootstrap intervals do not treat overlapping forecast origins as independent.
+The [GitHub Actions workflow](.github/workflows/control-type-research.yml)
+runs these trials and exports a 30-day artifact automatically.
+
+All models observe zombie populations only through the prediction origin.
+The typed baseline only learns a *linear approximation* to a response:
+its observed benefit or failure does not prove whether a model has
+learned the true nonlinear simulation generator. No changes are made
+to the GUI, default Adaptive Kalman forecast, or Owen's Game Theory code.
+
+---
+
 ## Forecast response curves, online detection, and known control input
 
 `response_lab.py` extends real agent-dynamics experiments to study
