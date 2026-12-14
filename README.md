@@ -172,7 +172,13 @@ Both the **Sliding window** and **Predict ticks ahead** controls are directly
 under the orange forecast number at the **top of the window**, above the
 simulation canvases, so they remain reachable on shorter laptop displays.
 The forecast number refreshes after **every simulation tick**, even though the
-arena and graph are redrawn every fourth tick. Changing N or the window
+arena and graph are redrawn every fourth tick.
+The orange future graph line now occupies a reserved **27% of the chart width**
+regardless of how many observed ticks have elapsed, with a clearly marked
+future boundary and endpoint; the graph retains the original population scale.
+The numeric readout displays **two decimal places** for the forecast and change,
+so small trends are visible without fabricating a steeper prediction. A nearly
+flat orange line can still be a valid output when the estimated trend is near zero. Changing N or the window
 replays recorded observations to calculate MAE for the new setting;
 forecast scores only use predictions whose future target ticks have occurred.
 The numerical forecast is for the zombie population, not a command that changes
