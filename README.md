@@ -8,6 +8,47 @@ This CPS310 project is an agent-based zombie outbreak simulation. Civilians, arm
 
 The project began as a small Stage 1 prototype. **Stage 2 introduced a 10,000-agent configuration**, spatial partitioning, multiprocessing-assisted target searches, PostgreSQL run logging, and a redesigned Tkinter display. The merged game defaults to **1,000 agents** in the GUI for responsiveness; larger headless runs remain configurable.
 
+## Unseen zombie-speed multiplier generalization
+
+The follow-up `speed_generalization.py` tests whether a trained forecasting
+model transfers to **new physical control strengths** instead of memorizing
+training intervention labels. The headless simulation runner now supports
+continuous speed multipliers in the safeguarded range 0.25×–3×, while the
+normal playable GUI and legacy discrete interventions are unchanged.
+
+- **Known training and validation strengths:** 0.5×, 1.0×, 2.0×.
+- **Strictly unseen final test strengths:** 0.75× and 1.5× (interpolation).
+- **Independent seeds:** 30 fresh seeds (201–230), split into 18 training,
+  six validation and six held-out test seeds; no seed appears in two splits.
+- **Three identically trained linear model families:** blind history,
+  announced intervention timing, and numeric intervention magnitude.
+- **Benchmarks:** original Adaptive Kalman and naive persistence.
+- **Training objective:** predict normalized population changes over
+  horizons 5/10/20. Ridge regularization chosen solely using the
+  known-multiplier validation trajectories; no test performance retuning.
+
+```powershell
+py -m unittest discover -s tests -v
+py speed_generalization.py --agents 200 --ticks 160 --shift-tick 80 --window 20 --horizons 5 10 20 --output results/unseen_speed
+```
+
+The experiment saves every original simulation history, the run manifest,
+validation penalty sweep, validation scores, held-out per-seed MAEs, paired
+uncertainty intervals and `UNSEEN_SPEED_REPORT.md`. The
+[GitHub Actions study](.github/workflows/unseen-speed.yml) runs the full
+study and uploads the raw results as a 30-day downloadable artifact.
+
+**Interpretation:** Both test strengths lie *within* the known training
+range: this assesses interpolation, **not extrapolation**. Better MAE
+on novel strengths suggests a transferable input-response relationship
+but does not prove that a count-only model has identified the actual
+agent-level transition generator `G`. All model evaluations must
+report failures as well as improvements; uncertainty estimates use
+seed-level bootstrap samples rather than correlated per-tick errors.
+No live model or Owen's strategy model is replaced based on this pilot.
+
+---
+
 ## Learned control type and magnitude study
 
 `control_type_lab.py` extends the previous timing-only response study
