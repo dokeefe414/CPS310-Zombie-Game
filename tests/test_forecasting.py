@@ -95,11 +95,24 @@ class ForecastTests(unittest.TestCase):
         gui.window_var.get.return_value = 50
         gui.update_forecast_display()
         gui.forecast_value_label.config.assert_called_once_with(
-            text="ZOMBIES IN 25 TICKS: 208"
+            text="ZOMBIES IN 25 TICKS: 207.60"
         )
         details = gui.forecast_detail_label.config.call_args.kwargs["text"]
         self.assertIn("Now: 200", details)
-        self.assertIn("Predicted change: +8", details)
+        self.assertIn("Predicted change: +7.60", details)
+
+    def test_graph_reserves_future_space_at_any_run_length(self):
+        from Zombie_Game import SimulationGUI
+        for points in (2, 150, 2000):
+            for horizon in (1, 10, 50, 200):
+                observed, forecast = SimulationGUI.graph_x_positions(
+                    points, horizon, left=35, width=330
+                )
+                self.assertAlmostEqual(observed(0), 35)
+                self.assertAlmostEqual(observed(points - 1), forecast(0))
+                self.assertAlmostEqual(forecast(horizon), 365)
+                self.assertAlmostEqual(forecast(horizon) - forecast(0), 89.1)
+                self.assertLess(observed(points - 1), forecast(horizon))
 
     def test_no_lookahead_metrics(self):
         tracker = ForecastTracker(horizon=2)
