@@ -138,11 +138,11 @@ def evaluate(histories, partition, seeds, speeds, models, capacity, window,
         for speed in speeds:
             counts = histories[(partition,seed,speed)]
             filter_ = SlidingWindowAdaptiveKalman(window=window,capacity=capacity)
+            errors = defaultdict(list)
             for tick in range(len(counts)):
                 filter_.update(counts[tick])
                 if tick < shift_tick:
                     continue
-                errors = defaultdict(list) if tick == shift_tick else errors
                 for horizon in horizons:
                     target = tick+horizon
                     if target >= len(counts):
@@ -237,8 +237,8 @@ def run(output="results/unseen_speed", agents=200, ticks=160,
            for level in LEVELS for h in horizons}
     validation=evaluate(histories,"validation",split["validation"],TRAIN_SPEEDS,
                         final,agents,window,shift_tick,horizons)
-    # The unseen speed trajectories and seed group are touched for model scoring
-    # only AFTER training and validation selections have been fixed.
+    # Test trajectories are generated earlier, but never accessed by fitting or
+    # hyperparameter selection. They are scored only after choices are frozen.
     test=evaluate(histories,"test",split["test"],TEST_SPEEDS,
                   final,agents,window,shift_tick,horizons)
     effects=compare(test)
