@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import random
 import time
+import math
 
 import numpy as np
 from forecasting import SlidingWindowAdaptiveKalman, ForecastTracker
@@ -42,10 +43,19 @@ def evaluate_series(counts, windows=(20, 50, 100), horizons=(10, 25, 50), capaci
 
 
 def run_simulation(agents, ticks, seed, workers=1, shift_tick=None, shift_mode="rush_only",
-                   dynamics_shift=None):
+                   dynamics_shift=None, speed_multiplier=None):
     """One seed-controlled run, with complete tick-by-tick population history."""
     if agents < 3 or ticks < 1:
         raise ValueError("agents must be >=3 and ticks >=1")
+    if speed_multiplier is not None:
+        if dynamics_shift is not None:
+            raise ValueError("Use either a named dynamics shift or a speed multiplier")
+        if shift_tick is None or not 1 <= shift_tick <= ticks:
+            raise ValueError("Speed multiplier requires a reachable shift_tick")
+        if (not isinstance(speed_multiplier, (int, float)) or
+                not math.isfinite(speed_multiplier) or
+                not 0.25 <= speed_multiplier <= 3.0):
+            raise ValueError("Speed multiplier must be finite and within [0.25, 3.0]")
     if dynamics_shift is not None:
         if shift_tick is None or shift_tick > ticks:
             raise ValueError("Dynamics intervention requires a reachable shift_tick")
@@ -67,7 +77,11 @@ def run_simulation(agents, ticks, seed, workers=1, shift_tick=None, shift_mode="
             if not sim.humans or not sim.zombies:
                 break
             if shift_tick is not None and sim.tick_count + 1 == shift_tick:
-                if dynamics_shift is None:
+                if speed_multiplier is not None:
+                    sim.zombie_speed_factor = float(speed_multiplier)
+                    for zombie in sim.zombies:
+                        zombie.base_speed = 2.28 * sim.zombie_speed_factor
+                elif dynamics_shift is None:
                     sim.strategy_mode = shift_mode
                 else:
                     if dynamics_shift in ("zombie_speed_x2", "zombie_speed_half"):
