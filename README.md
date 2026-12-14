@@ -8,6 +8,48 @@ This CPS310 project is an agent-based zombie outbreak simulation. Civilians, arm
 
 The project began as a small Stage 1 prototype. **Stage 2 introduced a 10,000-agent configuration**, spatial partitioning, multiprocessing-assisted target searches, PostgreSQL run logging, and a redesigned Tkinter display. The merged game defaults to **1,000 agents** in the GUI for responsiveness; larger headless runs remain configurable.
 
+## True generator-side dynamics interventions
+
+The research platform can now intervene in the **actual game dynamics**, not
+just the observed population counter. Opt-in, headless experiments can
+double zombie speed (`zombie_speed_x2`), halve speed
+(`zombie_speed_half`), or double bite damage (`zombie_bite_x2`) at
+a designated simulation tick. Newly converted zombies inherit the active
+intervention, so the changed mechanics remain consistent throughout the
+post-shift run.
+
+```powershell
+# 12 paired seeds, three actual dynamics interventions plus control
+py dynamics_lab.py --agents 200 --ticks 160 --seeds 1 2 3 4 5 6 7 8 9 10 11 12 --shift-tick 80 --window 20 --horizons 5 10 20 --output results/dynamics_lab
+
+# Optional more demanding study:
+py dynamics_lab.py --agents 1000 --ticks 160 --seeds 31 32 33 34 35 36 37 38 39 40 41 42 --shift-tick 80 --output results/dynamics_1000
+```
+
+The `dynamics_lab.py` outputs record per-seed and per-phase model MAE for
+persistence, Adaptive Kalman, and rolling trend; actual final zombie and
+human populations; seed-paired changes and 95% exploratory bootstrap
+intervals; plus full control and intervention histories. Cross-boundary
+forecasts (origins before a change but targets after) are excluded.
+`DYNAMICS_REPORT.md`, `config.json`, and CSVs are written under
+`results/`, not committed to Git.
+
+The [true-dynamics Actions workflow](.github/workflows/true-dynamics.yml)
+runs the 200-agent 12-seed study on pull requests and supports an explicit
+1,000-agent option when manually dispatched. All data are retained as a
+downloadable 30-day artifact. Changing simulation mechanics is materially
+different from the earlier **sensor-only offset** experiment. A changed
+mechanism does **not** guarantee a detectable population shift, however:
+inspect the observed population trajectories. Different mechanics may
+also consume randomness differently after the intervention, so seed
+matching alone does not establish causal effects.
+
+The playable GUI, Owen's Thompson learner, and original Adaptive Kalman
+filter remain unchanged by default. Do not replace them based only on a
+pilot or on uncorrected multiple exploratory comparisons.
+
+---
+
 ## Executed recurrent forecasting benchmark
 
 The held-out validation workflow now runs **CPU-only PyTorch GRU and LSTM
