@@ -1,0 +1,62 @@
+name: Response adaptation and intervention-awareness research
+
+on:
+  pull_request:
+    paths:
+      - "response_lab.py"
+      - "tests/test_response_lab.py"
+      - ".github/workflows/response-research.yml"
+  workflow_dispatch:
+
+jobs:
+  response-study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install lightweight research dependencies
+        run: python -m pip install numpy matplotlib psycopg2-binary
+      - name: Full regression tests
+        run: python -m unittest discover -s tests -v
+      - name: Generate fresh independent dynamics trajectories
+        run: |
+          python dynamics_lab.py --agents 200 --ticks 160 \
+            --seeds 31 32 33 34 35 36 37 38 39 40 41 42 \
+            --shift-tick 80 --window 20 --horizons 5 10 20 \
+            --output results/response_study/dynamics
+      - name: Online change-point and known-control response study
+        run: |
+          python response_lab.py \
+            --input results/response_study/dynamics \
+            --output results/response_study/evaluation \
+            --horizons 5 10 20 --window 20 --warmup 25
+      - name: Verify response evidence and complete outputs
+        run: |
+          python - <<'PY'
+          import csv, json
+          from pathlib import Path
+          root=Path('results/response_study/evaluation')
+          for filename in ('origin_errors.csv','adaptation_by_seed.csv',
+                           'u_advantages.csv','detector_outcomes.csv',
+                           'RESPONSE_REPORT.md','config.json'):
+              assert (root/filename).stat().st_size > 0, filename
+          with (root/'detector_outcomes.csv').open(newline='') as f:
+              rows=list(csv.DictReader(f))
+          assert len(rows)==12*4
+          assert {r['arm'] for r in rows}=={
+              'control','zombie_speed_x2','zombie_speed_half','zombie_bite_x2'}
+          config=json.loads((root/'config.json').read_text())
+          assert config['shift_tick']==80 and len(config['seeds'])==12
+          PY
+          cat results/response_study/evaluation/RESPONSE_REPORT.md
+      - name: Upload reproducible datasets and response results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zombie-response-adaptation-study
+          path: results/response_study/
+          if-no-files-found: warn
+          retention-days: 30
