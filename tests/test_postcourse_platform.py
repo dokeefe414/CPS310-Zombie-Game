@@ -83,6 +83,74 @@ class PostCoursePlatformTests(TestCase):
             self.assertNotIn("https://cdn", page)
 
 
+class ResearchEvidenceTests(TestCase):
+    def test_seed_level_intervals_and_tiny_samples(self):
+        from research_report import bootstrap_mean, evidence_label
+        pair = bootstrap_mean([1.0, 2.0, 3.0], draws=200, seed=7)
+        self.assertEqual(pair["n_seeds"], 3)
+        self.assertAlmostEqual(pair["mean"], 2.0)
+        self.assertLessEqual(pair["ci95_low"], pair["ci95_high"])
+        self.assertIn("pilot", evidence_label(pair))
+
+    def test_report_generates_paired_comparisons_without_imagined_data(self):
+        from research_report import generate
+        with TemporaryDirectory() as root:
+            base = Path(root)
+            (base / "lab").mkdir()
+            (base / "policy").mkdir()
+            def save(path, rows):
+                with path.open("w", newline="", encoding="utf-8") as f:
+                    writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+                    writer.writeheader()
+                    writer.writerows(rows)
+            save(base / "lab" / "model_metrics.csv", [
+                {"seed": 1, "model": "naive", "horizon": 5, "mae": 4.0},
+                {"seed": 1, "model": "adaptive_kalman", "horizon": 5, "mae": 3.0},
+                {"seed": 2, "model": "naive", "horizon": 5, "mae": 2.0},
+                {"seed": 2, "model": "adaptive_kalman", "horizon": 5, "mae": 2.5},
+            ])
+            save(base / "policy" / "policy_outcomes.csv", [
+                {"seed": 1, "policy": "thompson", "final_zombies": 20,
+                 "zombie_win": 1, "zombie_count_auc": 400},
+                {"seed": 1, "policy": "rush_only", "final_zombies": 18,
+                 "zombie_win": 0, "zombie_count_auc": 350},
+            ])
+            save(base / "policy" / "paired_shift_model_errors.csv", [
+                {"seed": 1, "phase": "post", "horizon": 5,
+                 "model_mae_delta_switch_minus_control": 1.25}
+            ])
+            summary = generate(base / "lab", base / "policy", base / "report")
+            self.assertEqual(len(summary["models"]), 1)
+            self.assertAlmostEqual(summary["models"][0]["mean"], 0.25)
+            self.assertEqual(len(summary["strategies"]), 3)
+            self.assertTrue((base / "report" / "RESEARCH_REPORT.md").exists())
+            text = (base / "report" / "RESEARCH_REPORT.md").read_text()
+            self.assertIn("descriptive", text)
+            self.assertIn("pilot only", text)
+
+    def test_adaptation_curve_requires_matured_post_shift_targets(self):
+        from research_report import adaptation_timecourse
+        with TemporaryDirectory() as root:
+            p = Path(root)
+            (p / "config.json").write_text(
+                '{"shift_tick": 10, "seeds": [1]}', encoding="utf-8"
+            )
+            def save(arm):
+                with (p / f"shift_{arm}_seed_1.csv").open(
+                    "w", newline="", encoding="utf-8"
+                ) as f:
+                    writer = csv.DictWriter(f, ["tick", "humans", "zombies", "strategy"])
+                    writer.writeheader()
+                    for tick in range(34):
+                        writer.writerow({"tick": tick, "humans": 100 - tick,
+                                         "zombies": 20 + tick, "strategy": arm})
+            save("control")
+            save("switch")
+            rows = adaptation_timecourse(p, window=5, horizons=(5,))
+            self.assertTrue(rows)
+            self.assertEqual(rows[0]["horizon"], 5)
+            self.assertAlmostEqual(rows[0]["mean"], 0.0)
+
 if __name__ == "__main__":
     import unittest
     unittest.main()
