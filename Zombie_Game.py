@@ -649,10 +649,10 @@ class SimulationGUI:
     def update_forecast_display(self):
         """Refresh the prominent prediction every tick, even between graph redraws."""
         current = self.zombie_history[-1]
-        predicted = round(self.zombie_forecast[-1])
+        predicted = self.zombie_forecast[-1]
         delta = predicted - current
         self.forecast_value_label.config(
-            text=f"ZOMBIES IN {self.forecast_horizon} TICKS: {predicted:,}"
+            text=f"ZOMBIES IN {self.forecast_horizon} TICKS: {predicted:,.2f}"
         )
         metrics = self.forecast_tracker.metrics()
         accuracy = (
@@ -660,7 +660,7 @@ class SimulationGUI:
             if metrics["n"] else f"Accuracy warming up ({self.forecast_horizon}-tick horizon)"
         )
         self.forecast_detail_label.config(
-            text=f"Now: {current:,}  |  Predicted change: {delta:+,}  |  "
+            text=f"Now: {current:,}  |  Predicted change: {delta:+.2f}  |  "
                  f"Window: {self.window_var.get()}  |  {accuracy}"
         )
 
@@ -747,6 +747,17 @@ class SimulationGUI:
             py = zombie.y * s
             self.arena_canvas.create_rectangle(px, py, px + 2.5, py + 2.5, fill="#FF3333", outline="")
 
+    @staticmethod
+    def graph_x_positions(history_points, horizon, left, width, future_fraction=0.27):
+        """Reserve a visible section for the forecast regardless of run length."""
+        if history_points < 2 or horizon < 1 or width <= 0:
+            raise ValueError("Invalid graph dimensions or prediction horizon")
+        observed_width = width * (1.0 - future_fraction)
+        return (
+            lambda tick: left + observed_width * tick / (history_points - 1),
+            lambda ahead: left + observed_width + width * future_fraction * ahead / horizon,
+        )
+
     def draw_graph(self):
         self.graph_canvas.delete("all")
         margin = 35
@@ -764,33 +775,65 @@ class SimulationGUI:
             return
 
         max_pop = max(self.total_initial, max(self.human_history), max(self.zombie_history))
-        dx = gw / max(pts - 1 + self.forecast_horizon, 40)
+        observed_x, forecast_x = self.graph_x_positions(
+            pts, self.forecast_horizon, margin, gw
+        )
+        def population_y(value):
+            return margin + gh - value / max_pop * gh
+
+        # A separated future region remains wide enough to see, even after
+        # thousands of historical ticks have accumulated.
+        split_x = observed_x(pts - 1)
+        self.graph_canvas.create_line(
+            split_x, margin, split_x, margin + gh,
+            fill="#777777", dash=(3, 5)
+        )
+        self.graph_canvas.create_text(
+            split_x - 6, margin + 12, anchor="e", text="Observed",
+            fill="#A6A6A6", font=("Consolas", 9)
+        )
+        self.graph_canvas.create_text(
+            split_x + 7, margin + 12, anchor="w",
+            text=f"Next {self.forecast_horizon} ticks",
+            fill="#FFAA33", font=("Consolas", 9)
+        )
 
         human_coords, zombie_coords = [], []
         step_stride = max(1, (pts - 1) // 250)
         for i in sorted(set(range(0, pts, step_stride)) | {pts - 1}):
-            px = margin + i * dx
-            hy = (margin + gh) - (self.human_history[i] / max_pop) * gh
-            zy = (margin + gh) - (self.zombie_history[i] / max_pop) * gh
-            human_coords.extend([px, hy])
-            zombie_coords.extend([px, zy])
+            px = observed_x(i)
+            human_coords.extend([px, population_y(self.human_history[i])])
+            zombie_coords.extend([px, population_y(self.zombie_history[i])])
 
         if len(human_coords) >= 4:
             self.graph_canvas.create_line(*human_coords, fill="#00D2FF", width=2)
             self.graph_canvas.create_line(*zombie_coords, fill="#FF3333", width=2)
 
-        # Dashed future trajectory: latest observation through the next 10 ticks.
-        forecast_coords = [margin + (pts - 1) * dx,
-                           margin + gh - (self.zombie_history[-1] / max_pop) * gh]
+        # The orange curve is the actual multi-step output of the unchanged
+        # forecaster. The reserved 27% gives it a readable horizontal span.
+        forecast_coords = [split_x, population_y(self.zombie_history[-1])]
         for horizon, prediction in enumerate(self.zombie_forecast, 1):
-            forecast_coords.extend([
-                margin + (pts - 1 + horizon) * dx,
-                margin + gh - (prediction / max_pop) * gh,
-            ])
-        self.graph_canvas.create_line(*forecast_coords, fill="#FFAA33", width=2, dash=(4, 3))
-        self.graph_canvas.create_text(margin + gw // 2, margin + gh + 15,
-                                      text=f"Ticks 0 to {self.sim.tick_count + self.forecast_horizon}",
-                                      fill="#BBBBBB", font=("Consolas", 9))
+            forecast_coords.extend([forecast_x(horizon), population_y(prediction)])
+        self.graph_canvas.create_line(
+            *forecast_coords, fill="#FFAA33", width=3, dash=(6, 3)
+        )
+        endpoint_x, endpoint_y = forecast_coords[-2:]
+        self.graph_canvas.create_oval(
+            endpoint_x - 4, endpoint_y - 4, endpoint_x + 4, endpoint_y + 4,
+            fill="#FFAA33", outline="#FFFFFF"
+        )
+        delta = self.zombie_forecast[-1] - self.zombie_history[-1]
+        # Use a fixed top-right label, not an overlay near the bottom edge.
+        self.graph_canvas.create_text(
+            margin + gw - 5, margin + 30, anchor="ne",
+            text=f"Forecast: {self.zombie_forecast[-1]:.2f}\nChange: {delta:+.2f}",
+            fill="#FFAA33", font=("Consolas", 10, "bold"), justify="right"
+        )
+        self.graph_canvas.create_text(
+            margin + gw // 2, margin + gh + 15,
+            text=f"Observed ticks 0–{self.sim.tick_count} | Forecast through {self.sim.tick_count + self.forecast_horizon}",
+            fill="#BBBBBB", font=("Consolas", 8)
+        )
 
     def update_header(self):
         unarmed = sum(1 for h in self.sim.humans if not isinstance(h, ArmedHuman))
