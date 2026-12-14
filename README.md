@@ -8,6 +8,25 @@ This CPS310 project is an agent-based zombie outbreak simulation. Civilians, arm
 
 The project began as a small Stage 1 prototype. **Stage 2 introduced a 10,000-agent configuration**, spatial partitioning, multiprocessing-assisted target searches, PostgreSQL run logging, and a redesigned Tkinter display. The merged game defaults to **1,000 agents** in the GUI for responsiveness; larger headless runs remain configurable.
 
+## Executed recurrent forecasting benchmark
+
+The held-out validation workflow now runs **CPU-only PyTorch GRU and LSTM
+training** on the same 30-seed, 200-agent histories used for persistence,
+Adaptive Kalman and ridge comparisons. It saves per-model validation and
+test MAE and a diagnostic comparison table for every candidate, while
+still choosing the official model **using validation seeds only**.
+Running deep learning is not evidence that it beats persistence;
+the GitHub Actions report records the actual observed outcomes.
+
+The complete results are available as a GitHub Actions artifact from
+[held-out validation runs](https://github.com/dokeefe414/CPS310-Zombie-Game/actions/workflows/heldout-validation.yml).
+Use `py holdout_validation.py --input results/holdout/history --output
+results/holdout/neural --neural --epochs 8` to repeat locally after
+installing PyTorch. Neural models remain experimental and are not
+connected to the Tkinter live forecaster.
+
+---
+
 ## Held-out validation and experimental GRU/LSTM comparison
 
 This next research phase adds **true seed-disjoint training, validation and
