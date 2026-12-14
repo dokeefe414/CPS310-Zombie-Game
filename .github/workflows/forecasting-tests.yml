@@ -13,3 +13,25 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install numpy psycopg2-binary matplotlib
       - run: python -m unittest discover -s tests -v
+      - name: Generate reproducible smoke histories
+        run: python experiment_runner.py --agents 30 --ticks 15 --seeds 1 --windows 5 --horizons 2 3 --output results/ci_smoke/history
+      - name: Run forecasting Model Lab
+        run: python research_lab.py --input results/ci_smoke/history --output results/ci_smoke/lab --windows 5 --horizons 2 3
+      - name: Run policy comparisons and shift analysis
+        run: python policy_lab.py --agents 30 --ticks 15 --seeds 1 --shift-tick 7 --window 5 --horizons 2 --output results/ci_smoke/policies
+      - name: Run worker throughput smoke benchmark
+        run: python benchmark_simulation.py --agents 30 --ticks 5 --seeds 1 --workers 1 --output results/ci_smoke/bench
+      - name: Build offline dashboard
+        run: python dashboard.py --history results/ci_smoke/history --lab results/ci_smoke/lab --policy results/ci_smoke/policies --bench results/ci_smoke/bench --output results/ci_smoke/dashboard.html
+      - name: Verify generated research files
+        run: |
+          test -s results/ci_smoke/lab/model_metrics.csv
+          test -s results/ci_smoke/policies/policy_outcomes.csv
+          test -s results/ci_smoke/policies/paired_shift_model_errors.csv
+          test -s results/ci_smoke/bench/benchmark_summary.csv
+          test -s results/ci_smoke/dashboard.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zombie-research-smoke
+          path: results/ci_smoke/
+          retention-days: 7
