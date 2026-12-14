@@ -308,8 +308,12 @@ class Zombie(Agent):
         # --- PURSUIT VIA THOMPSON SAMPLING ---
         if nearest_human:
             ctx = self.extract_context(arena, nearest_human, min_dist)
-            action = (0 if arena.strategy_mode == "rush_only" else
-                      arena.swarm_learner.select_action(ctx))
+            # Research controls: compare Owen's unchanged learner to fixed policies.
+            # Fixed actions are opt-in only; normal GUI always uses Thompson.
+            fixed_actions = {"rush_only": 0, "flank_only": 1, "rally_only": 2}
+            action = (fixed_actions[arena.strategy_mode]
+                      if arena.strategy_mode in fixed_actions
+                      else arena.swarm_learner.select_action(ctx))
             self.last_action = action
             self.last_context = ctx
 
