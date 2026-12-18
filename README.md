@@ -8,6 +8,49 @@ This CPS310 project is an agent-based zombie outbreak simulation. Civilians, arm
 
 The project began as a small Stage 1 prototype. **Stage 2 introduced a 10,000-agent configuration**, spatial partitioning, multiprocessing-assisted target searches, PostgreSQL run logging, and a redesigned Tkinter display. The merged game defaults to **1,000 agents** in the GUI for responsiveness; larger headless runs remain configurable.
 
+## Extrapolation and empirical generator-response sensitivity
+
+The follow-up `extrapolation_lab.py` evaluates real zombie-speed controls
+**outside the values available during training and validation**. All physical
+interventions remain headless and opt-in; the game's existing live GUI,
+Kalman Filter and Owen's Thompson Sampling learner remain unchanged.
+
+The experiment trains on speed multipliers **0.5×, 1.0× and 2.0×**,
+then evaluates **0.35× and 2.5×** on six previously unseen seeds.
+The entire training/validation/test split is seed-disjoint (18/6/6).
+Regularization is selected only on development simulations. It compares
+numeric-control ridge, blind-history ridge, announced-change ridge,
+persistence and the existing Adaptive Kalman model over horizons 5/10/20.
+
+A second test estimates the **empirical total response sensitivity** of
+future zombie counts by running paired trajectories at multipliers
+0.30×/0.40× and 2.40×/2.60×, comparing their finite differences with the
+same finite difference of each forecasting model's predicted future counts.
+Forecast inputs come from each trajectory's observed past through the
+forecast origin; these are **different post-intervention histories**, not
+a fixed-state partial derivative of the simulator or proof of its Jacobian.
+
+```powershell
+py -m unittest discover -s tests -v
+py extrapolation_lab.py --agents 200 --ticks 160 --shift-tick 80 --window 20 --horizons 5 10 20 --output results/extrapolation
+```
+
+Outputs: `run_manifest.csv`, per-seed held-out MAE, `extrapolation_advantages.csv`,
+`sensitivity_by_seed.csv`, `sensitivity_summary.csv`, the exact selected
+penalties and seed partitions in `config.json`, plus full saved trajectories
+and `EXTRAPOLATION_REPORT.md`. The [GitHub Actions workflow](.github/workflows/extrapolation-research.yml)
+generates 108 headless simulation runs and retains the raw results as
+a downloadable artifact for 30 days.
+
+**Caution:** The physical simulator is stochastic. Even when initialized
+with the same seed, altering the zombie dynamics can change later random-number
+draws. Therefore, matched-path finite differences are empirical noisy
+responses; they do not identify `G`, prove analytic continuation,
+or settle admissible vs. inadmissible perturbation questions. All confidence
+intervals are exploratory, seed-based, and not multiple-comparison corrected.
+
+---
+
 ## Unseen zombie-speed multiplier generalization
 
 The follow-up `speed_generalization.py` tests whether a trained forecasting
