@@ -1,0 +1,65 @@
+name: Extrapolation and generator-response sensitivity
+
+on:
+  pull_request:
+    paths:
+      - "extrapolation_lab.py"
+      - "tests/test_extrapolation_lab.py"
+      - ".github/workflows/extrapolation-research.yml"
+  workflow_dispatch:
+
+jobs:
+  extrapolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install research dependencies
+        run: python -m pip install numpy matplotlib psycopg2-binary
+      - name: Full regression suite
+        run: python -m unittest discover -s tests -v
+      - name: Run extrapolation on novel seeds and physical strengths
+        run: |
+          python extrapolation_lab.py --agents 200 --ticks 160 \
+            --seeds $(seq 301 330) --shift-tick 80 --window 20 \
+            --horizons 5 10 20 --output results/extrapolation
+      - name: Check extrapolation and response estimates
+        run: |
+          python - <<'PY'
+          import csv,json
+          from pathlib import Path
+          root=Path("results/extrapolation")
+          required=("run_manifest.csv","validation_candidates.csv",
+                    "validation_by_seed.csv","test_all_strengths.csv",
+                    "extrapolation_test_by_seed.csv",
+                    "extrapolation_advantages.csv","sensitivity_by_seed.csv",
+                    "sensitivity_summary.csv","EXTRAPOLATION_REPORT.md","config.json")
+          for filename in required:
+              assert (root/filename).stat().st_size>0, filename
+          data=json.loads((root/"config.json").read_text())
+          split=[set(data["seed_partitions"][k]) for k in ("train","validation","test")]
+          assert [len(s) for s in split]==[18,6,6]
+          assert not (split[0]&split[1] or split[0]&split[2] or split[1]&split[2])
+          dev=set(data["train_validation_speeds"])
+          test=set(data["extrapolation_centers"])
+          neighbors={v for pair in data["sensitivity_brackets"].values() for v in pair}
+          assert all(x < min(dev) or x > max(dev) for x in test|neighbors)
+          with (root/"run_manifest.csv").open(newline="") as f:
+              rows=list(csv.DictReader(f))
+          assert len(rows)==(18+6)*3+6*6
+          with (root/"extrapolation_test_by_seed.csv").open(newline="") as f:
+              rows=list(csv.DictReader(f))
+          assert {float(row["speed_multiplier"]) for row in rows}=={.35,2.5}
+          PY
+          cat results/extrapolation/EXTRAPOLATION_REPORT.md
+      - name: Upload experiment histories, test errors and sensitivities
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zombie-extrapolation-sensitivity
+          path: results/extrapolation/
+          retention-days: 30
+          if-no-files-found: warn
