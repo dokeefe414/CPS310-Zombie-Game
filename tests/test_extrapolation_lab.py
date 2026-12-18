@@ -39,7 +39,7 @@ class ExtrapolationResearchTests(TestCase):
         self.assertTrue(rows)
         self.assertTrue(summary)
         self.assertTrue(all(x["abs_sensitivity_error"]==0 for x in rows))
-        self.assertTrue(all(x["direction_agreement"]==1 for x in rows
+        self.assertTrue(all(x["direction_match"]==1 for x in rows
                             if x["realized_finite_difference"]!=0))
 
     def test_entire_pipeline_separates_test_controls_and_seeds(self):
